@@ -1,0 +1,19 @@
+# Ansible
+*.retry
+.vault_pass
+vault_password_file
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
+.env.*
+*.secret
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
