@@ -1,0 +1,19 @@
+---
+
+- name: Phase 1 Ansible Playbook Test
+  hosts: rocky
+  become: true
+
+
+  tasks:
+    - name: Create Ansible Test Directory
+      ansible.builtin.file:
+        path: /tmp/ansible-playbook-test
+        state: directory
+        mode: '0755'
+
+    - name: Create Test File
+      ansible.builtin.file:
+        path: /tmp/ansible-playbook-test/test.txt
+        state: file
+        mode: '0644'
