@@ -15,10 +15,7 @@ This repository is maintained on Ansible01 and is version-controlled with Git.
 | Document | Purpose |
 |---|---|
 | [Infrastructure Overview](infrastructure-overview.md) | Physical, virtual, and logical infrastructure overview |
-| [Network Topology](network-topology.md) | Network segments, gateways, routing, and connectivity |
-| [IP Addressing](ip-addressing.md) | Authoritative IP addressing and network allocation |
-| [Management Access](management-access.md) | Administrative access paths and management architecture |
-| [Design Decisions](design-decisions.md) | Important architectural decisions and constraints |
+| [Network Topology](network-topology.md) | Network segments, gateways, routing, management paths, and connectivity |
 
 ---
 
