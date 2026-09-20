@@ -610,6 +610,186 @@ lease command hook
 HA hook
 ```
 
+## HA Recovery — Terminated State
+
+### Overview
+
+Kea HA can enter the `terminated` state when the HA relationship encounters a failure condition. A server in the `terminated` state does not automatically return to normal HA operation merely because the underlying condition has been corrected.
+
+The Linux-AIOps lab has verified the following recovery sequence:
+
+1. Verify system time synchronization on both DNS servers.
+2. Verify that both Kea DHCP services are running.
+3. Verify that both HA endpoints on TCP/8001 are reachable.
+4. Verify that the HA configuration is consistent between DNS01 and DNS02.
+5. If the HA state remains `terminated` after the underlying issue has been corrected, restart the standby server first.
+6. Confirm that DNS02 transitions to `waiting`.
+7. Restart the primary server.
+8. Confirm that DNS01 returns to `hot-standby`.
+9. Confirm that DNS02 also returns to `hot-standby`.
+10. Confirm that `unsent-update-count` is `0` on both servers.
+
+### Verified Recovery Sequence
+
+DNS02 is the standby server:
+
+```bash
+sudo systemctl restart kea-dhcp4.service
+sudo systemctl is-active kea-dhcp4.service
+```
+
+Verify the HA state:
+
+```bash
+curl -sS -X POST \
+  -H 'Content-Type: application/json' \
+  --data '{"command":"ha-heartbeat","service":"dhcp4"}' \
+  http://10.20.20.11:8001/
+```
+
+Expected intermediate state:
+
+```text
+state: "waiting"
+unsent-update-count: 0
+```
+
+After DNS02 has returned to `waiting`, restart the primary DNS01:
+
+```bash
+sudo systemctl restart kea-dhcp4-server.service
+sudo systemctl is-active kea-dhcp4-server.service
+```
+
+Verify DNS01:
+
+```bash
+curl -sS -X POST \
+  -H 'Content-Type: application/json' \
+  --data '{"command":"ha-heartbeat","service":"dhcp4"}' \
+  http://10.20.20.10:8001/
+```
+
+Expected operational state:
+
+```text
+state: "hot-standby"
+unsent-update-count: 0
+```
+
+Finally verify DNS02:
+
+```bash
+curl -sS -X POST \
+  -H 'Content-Type: application/json' \
+  --data '{"command":"ha-heartbeat","service":"dhcp4"}' \
+  http://10.20.20.11:8001/
+```
+
+Expected operational state:
+
+```text
+state: "hot-standby"
+unsent-update-count: 0
+```
+
+### Time Synchronization Requirement
+
+Time synchronization must be checked before performing HA recovery:
+
+```bash
+timedatectl
+chronyc sources -v
+```
+
+Both DNS servers should report:
+
+```text
+System clock synchronized: yes
+NTP service: active
+```
+
+Clock synchronization is a prerequisite for reliable HA operation. However, the presence of synchronized clocks during a recovery does not by itself prove that clock skew was the original cause of an earlier HA failure.
+
+### Recovery Safety
+
+Do not immediately execute HA administrative commands such as:
+
+```text
+ha-reset
+ha-sync
+ha-continue
+```
+
+unless the cause of the HA failure and the required recovery action are understood.
+
+Do not restart both DHCP servers simultaneously. Restart the standby first and then the primary so that DHCP service availability is preserved as far as possible during recovery.
+
+### Verified Linux-AIOps Lab Recovery
+
+This recovery procedure was verified on 20 September 2026.
+
+Initial state:
+
+```text
+DNS01: hot-standby → terminated
+DNS02: waiting/terminated relationship
+DNS01 unsent updates: 7
+```
+
+After restarting DNS02:
+
+```text
+DNS02 service: active
+DNS02 HA state: waiting
+DNS02 unsent updates: 0
+```
+
+After restarting DNS01:
+
+```text
+DNS01 service: active
+DNS01 HA state: hot-standby
+DNS01 unsent updates: 0
+```
+
+Final peer verification:
+
+```text
+DNS02 HA state: hot-standby
+DNS02 unsent updates: 0
+```
+
+The HA relationship was therefore restored successfully without changing the HA configuration.
+
+### Operational Rule
+
+For future incidents:
+
+```text
+HA terminated
+     ↓
+Check NTP/time synchronization
+     ↓
+Check Kea services
+     ↓
+Check TCP/8001 peer connectivity
+     ↓
+Check HA configuration
+     ↓
+Restart standby DNS02
+     ↓
+Verify waiting
+     ↓
+Restart primary DNS01
+     ↓
+Verify hot-standby
+     ↓
+Verify both peers have 0 unsent updates
+```
+
+This procedure should be preferred over making configuration changes during an HA incident unless verification identifies an actual configuration problem.
+
 ---
 
 ## Safe Configuration Change Procedure
