@@ -1,344 +1,155 @@
-# Linux-AIOps Infrastructure Overview
+# Infrastructure Overview
 
 ## Purpose
 
-This document describes the physical, virtual, and logical infrastructure architecture of the Linux-AIOps practice environment.
+This document defines the high-level Linux-AIOps infrastructure architecture, including virtualization, logical networks, core services, administrative access, security boundaries, and recovery principles.
 
-It identifies the major infrastructure hosts, VMware networks, network gateways, service systems, and administrative access components.
+## 1. Compute and Virtualization
 
-This document describes architecture and current known state. Detailed configuration procedures are maintained separately in the appropriate runbooks.
+The compute layer uses an enterprise virtualization platform such as VMware ESXi/vSphere. Infrastructure services are deployed as virtual machines or virtual network appliances according to their role.
 
----
+Service dependencies are defined by network, DNS, identity, authentication, authorization, and application requirements rather than by a particular virtualization host.
 
-## 1. High-Level Architecture
+Logical workload placement is organized into Management, Infrastructure, Automation, and DMZ/application domains.
 
-The Linux-AIOps environment is distributed across two Windows VMware hosts.
+## 2. Network Architecture
 
-### Windows 1 — Core / Infrastructure Host
-
-Windows 1 hosts the core infrastructure virtual machines and networks.
-
-Primary infrastructure networks:
-
-- INFRA: `10.20.20.0/24`
-- Automation: `10.20.50.0/24`
-- DMZ: `10.20.60.0/24`
-- VMware NAT: `192.168.190.0/24`
-
-The primary infrastructure gateway is OPNsense-INFRA.
-
-Core infrastructure services include:
-
-- DNS01
-- DNS02
-- Ansible01
-
-### Windows 2 — Management / Access Host
-
-Windows 2 provides the separate management and administrative access environment.
-
-The management network is:
-
-- MGMT: `10.20.10.0/24`
-
-The management environment contains:
-
-- OPNsense-MGMT
-- Jumpbox01
-
-Administrative access to the infrastructure is performed through the management environment.
-
----
-
-## 2. Physical / Virtual Host Architecture
-
-| Host | Role | Primary Function |
+| Network | CIDR | Purpose |
 |---|---|---|
-| Windows 1 | Core / Infrastructure VMware host | Hosts core infrastructure VMs and networks |
-| Windows 2 | Management / Access VMware host | Hosts management and administrative access VMs |
+| Management | 10.20.10.0/24 | Controlled administrative access |
+| Infrastructure | 10.20.20.0/24 | Core infrastructure services |
+| Automation | 10.20.50.0/24 | Automation and operational tooling |
+| DMZ | 10.20.60.0/24 | Application workloads |
+| WireGuard transit | 10.255.255.0/30 | Secure management/infrastructure routing |
 
-The Windows hosts provide the VMware virtualization layer for the Linux-AIOps practice infrastructure.
-
----
+Network boundaries are enforced through routing and firewall policy.
 
 ## 3. Core Infrastructure
 
-### OPNsense-INFRA
-
-OPNsense-INFRA provides the primary infrastructure gateway and firewall function for the core infrastructure environment.
-
-Primary INFRA address:
-
-`10.20.20.1/24`
-
-It provides network connectivity between the infrastructure network and other configured network segments.
-
-It also provides the routing/firewall point used by the infrastructure environment.
-
-### DNS01
-
-DNS01 is a core infrastructure Linux server providing:
-
-- Primary BIND DNS
-- Kea DHCP
-
-INFRA address:
-
-`10.20.20.10/24`
-
-### DNS02
-
-DNS02 is the secondary infrastructure Linux server providing:
-
-- Secondary BIND DNS
-- Kea DHCP
-
-INFRA address:
-
-`10.20.20.11/24`
-
-DNS01 and DNS02 are designed to provide redundant DNS and DHCP infrastructure.
-
-Operational HA status is documented and verified separately from this architecture overview.
-
-### Ansible01
-
-Ansible01 is the automation and infrastructure documentation server.
-
-Automation address:
-
-`10.20.50.10/24`
-
-Primary functions:
-
-- Ansible automation
-- Git repository
-- Infrastructure documentation
-- Automation control point
-
-The repository used for this infrastructure is:
-
-`linux-devops-automation`
-
----
-
-## 4. Management Infrastructure
-
-### OPNsense-MGMT
-
-OPNsense-MGMT provides the management-side gateway and WireGuard endpoint.
-
-Its WireGuard tunnel address is:
-
-`10.255.255.2/30`
-
-The management-side network is:
-
-`10.20.10.0/24`
-
-WireGuard operational status is maintained separately and must not be assumed to be functional solely from the architectural configuration.
-
-### Jumpbox01
-
-Jumpbox01 is the primary administrative access host within the management environment.
-
-MGMT address:
-
-`10.20.10.10/24`
-
-Administrative SSH access to infrastructure systems can be initiated from the jumpbox.
-
----
-
-## 5. VMware Network Segmentation
-
-The VMware environment uses separate virtual networks to isolate infrastructure functions.
-
-| VMware Network | Logical Network | CIDR | Primary Purpose |
-|---|---|---|---|
-| VMnet18 | INFRA | `10.20.20.0/24` | Core infrastructure services |
-| VMnet19 | Automation | `10.20.50.0/24` | Automation services |
-| VMnet17 | DMZ | `10.20.60.0/24` | DMZ workloads |
-| VMnet8 | NAT | `192.168.190.0/24` | NAT-based connectivity |
-
-VMware DHCP is disabled for the infrastructure networks where Kea provides DHCP.
-
-Kea is the authoritative DHCP service for the configured lab scopes.
-
----
-
-## 6. Network Roles
-
-### INFRA Network
-
-CIDR:
-
-`10.20.20.0/24`
-
-Primary role:
-
-Core infrastructure services.
-
-Known systems include:
-
-- OPNsense-INFRA
-- DNS01
-- DNS02
-
-### Automation Network
-
-CIDR:
-
-`10.20.50.0/24`
-
-Primary role:
-
-Automation services.
-
-Known system:
-
-- Ansible01
-
-### DMZ Network
-
-CIDR:
-
-`10.20.60.0/24`
-
-Primary role:
-
-DMZ workloads.
-
-The network exists as a separate security and workload segment.
-
-### MGMT Network
-
-CIDR:
-
-`10.20.10.0/24`
-
-Primary role:
-
-Administrative management.
-
-Known system:
-
-- Jumpbox01
-
-### WireGuard Network
-
-CIDR:
-
-`10.255.255.0/30`
-
-Primary role:
-
-Site-to-site management connectivity between the two OPNsense instances.
-
-Known tunnel endpoints:
-
-- OPNsense-INFRA: `10.255.255.1`
-- OPNsense-MGMT: `10.255.255.2`
-
-The tunnel's operational handshake/connectivity status is verified separately.
-
----
-
-## 7. Administrative Access Path
-
-The intended administrative access architecture is:
+| System | Address | Role |
+|---|---:|---|
+| DNS01 | 10.20.20.10 | BIND authoritative DNS, Kea DHCP primary |
+| DNS02 | 10.20.20.11 | BIND secondary DNS, Kea DHCP standby |
+| Identity01 | 10.20.20.20 | Centralized identity and authentication services |
+| Ansible01 | 10.20.50.10 | Ansible control and automation |
+| Jumpbox01 | 10.20.10.10 | Controlled administrative entry point |
+
+DNS01/DNS02 provide redundant DNS and DHCP infrastructure. Identity01 is the designated centralized identity and authentication platform for the Phase 09 architecture. Identity services and associated time synchronization will be operationally verified during implementation.
+
+NTP is treated as an independent infrastructure service even when hosted with identity services; it can be separated onto dedicated infrastructure without changing the client-facing architecture.
+
+## 4. Administrative Access
 
 ```text
 Administrator
-    |
-    v
-Windows 2
-    |
-    v
-OPNsense-MGMT
-    |
-    v
-WireGuard
-    |
-    v
-OPNsense-INFRA
-    |
-    +--------------------+
-    |                    |
-    v                    v
-Jumpbox01            Infrastructure Networks
-    |
-    v
-SSH
-    |
-    +-------------------+
-    |                   |
-    v                   v
-Ansible01           Other Linux Hosts
-
+     |
+     v
+Jumpbox01
+     |
+     v
+Approved routed path
+     |
+     v
+Managed Linux host
+     |
+     v
+Central identity / host authorization
 ```
----
 
-## 8. Service Ownership Model
+FreeIPA provides centralized identity. Access is controlled through groups, host groups, HBAC, sudo policies, SSH controls, and audit logging.
 
-Core infrastructure services are intentionally separated by function.
+The Jumpbox is the controlled access point; it is not the authorization authority.
 
-| Service | Authoritative System |
-|---|---|
-| DNS | BIND on DNS01 / DNS02 |
-| DHCP | Kea on DNS01 / DNS02 |
-| Routing / Firewall | OPNsense |
-| Automation | Ansible01 |
-| Git Repository | Ansible01 / Git remote |
-| Administrative Access | Windows 2 / Jumpbox01 |
-| Site-to-Site Management Tunnel | WireGuard between OPNsense instances |
+## 5. Application Access
 
-This separation prevents infrastructure roles from being unnecessarily coupled.
+Application users follow a separate path:
 
----
+```text
+User
+ |
+ v
+Web / Application
+ |
+ v
+Application authentication
+ |
+ v
+Application authorization
+ |
+ +--> Course material
+ +--> Documents / PDFs
+ +--> Lab portal
+```
 
-## 9. Documentation Boundary
+Application authentication may integrate with centralized identity through the protocol supported by the application, such as LDAP, SAML, or OIDC.
 
-This document defines **what the infrastructure is** and **how the major components relate to each other**.
+Application access does not grant infrastructure administrator access.
 
-The following are documented separately:
+## 6. Addressing and Naming
 
-- Detailed IP allocation
-- Routing tables
-- Firewall rules
-- BIND configuration
-- Kea configuration
-- DHCP relay configuration
-- WireGuard configuration
-- Backup and recovery procedures
-- Ansible implementation
-- Cloudflare configuration
-- Troubleshooting procedures
+```text
+Kea reservation
+      |
+      v
+IP address
+      |
+      v
+BIND forward/reverse DNS
+      |
+      v
+FQDN
+```
 
----
+Stable infrastructure addresses use centralized DHCP reservations where appropriate. DNS provides authoritative forward and reverse resolution.
 
-## 10. Verification Status
+## 7. Security
 
-The architecture described here is based on the current Linux-AIOps lab design and verified infrastructure information available during documentation.
+The architecture applies defense in depth through:
 
-Operational functionality must be verified independently.
+- Network segmentation
+- Stateful firewall policy
+- Controlled administration
+- Centralized identity
+- Least-privilege authorization
+- SSH hardening
+- Host firewalls
+- SELinux/AppArmor where applicable
+- Logging and auditing
+- Patch/configuration management
+- Backup and recovery
 
-In particular:
+## 8. Recovery
 
-- DNS service health requires service-level verification.
-- DHCP HA requires Kea HA verification.
-- DHCP relay requires end-to-end DHCP testing.
-- WireGuard requires handshake and traffic verification.
-- Routing and firewall paths require connectivity testing.
+Critical services require documented backup, restoration, verification, and recovery procedures.
 
-Architecture presence must not be interpreted as proof of operational availability.
+Recovery procedures should define:
 
----
+1. Preconditions and access
+2. Backup/source configuration
+3. Restoration order
+4. Service dependencies
+5. Verification
+6. Rollback or escalation
 
-## 11. Related Documentation
+The general dependency order is:
 
-- [Architecture Index](README.md)
-- [Network Topology](network-topology.md)
-- [IP Addressing](ip-addressing.md)
-- [Management Access](management-access.md)
-- [Design Decisions](design-decisions.md)
+```text
+Network/security
+      |
+      v
+DNS/DHCP
+      |
+      v
+Identity/time
+      |
+      v
+Automation
+      |
+      v
+Applications
+      |
+      v
+Monitoring/logging validation
+```
+
+Detailed recovery commands belong in service-specific runbooks and must be tested periodically.
